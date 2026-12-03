@@ -14,6 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python scripts/fetch_leaguepedia.py 2024 2025 2026
+      - run: python scripts/fetch_players.py 2024 2025 2026
       - run: python scripts/build_data.py
       - run: node scripts/stats.js 2026-01-01
       - name: Commit if changed

@@ -50,7 +50,7 @@ out = []
 for r in rows:
     picks = {t:[clean(r.get(f"PB_{t}Pick{i}")) for i in range(1,6)] for t in ("Team1","Team2")}
     out.append({
-        "match": r["PB_MatchId"], "game": r.get("SG_N_GameInMatch") or "", "stage": r["PB_OverviewPage"],
+        "game_id": r["PB_GameId"], "match": r["PB_MatchId"], "game": r.get("SG_N_GameInMatch") or "", "stage": r["PB_OverviewPage"],
         "date": (r.get("SG_DateTime_UTC") or "")[:16], "patch": r.get("SG_Patch") or "",
         "team1": r["PB_Team1"], "team2": r["PB_Team2"], "winner": r.get("PB_Winner") or "",
         "blue": 1 if r.get("SG_Team1") == r["PB_Team1"] else 2,
