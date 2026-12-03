@@ -7,7 +7,15 @@ Columns: one row per game, a1..a20 = the 20 draft actions in standard tournament
 import csv, json, sys, time, urllib.parse, urllib.request
 
 API = "https://lol.fandom.com/api.php"
-YEARS = sys.argv[1:] or ["2024", "2025", "2026"]
+# usage: fetch_leaguepedia.py [--league LPL] [--out data/x.csv] YEAR...
+args = sys.argv[1:]
+LEAGUE, OUT = "LCK", None
+while args and args[0].startswith("--"):
+    flag, val, args = args[0], args[1], args[2:]
+    if flag == "--league": LEAGUE = val
+    elif flag == "--out": OUT = val
+OUT = OUT or ("data/lck_draft.csv" if LEAGUE == "LCK" else f"data/{LEAGUE.lower()}_draft.csv")
+YEARS = args or ["2024", "2025", "2026"]
 ORD = [("Team1","Ban",1),("Team2","Ban",1),("Team1","Ban",2),("Team2","Ban",2),("Team1","Ban",3),("Team2","Ban",3),
        ("Team1","Pick",1),("Team2","Pick",1),("Team2","Pick",2),("Team1","Pick",2),("Team1","Pick",3),("Team2","Pick",3),
        ("Team2","Ban",4),("Team1","Ban",4),("Team2","Ban",5),("Team1","Ban",5),
@@ -37,7 +45,7 @@ rows = []
 for y in YEARS:
     off = 0
     while True:
-        part = query(f'PB.OverviewPage LIKE "LCK/{y} Season/%"', off)
+        part = query(f'PB.OverviewPage LIKE "{LEAGUE}/{y} Season/%"', off)
         rows += part
         print(y, off, len(part), file=sys.stderr)
         if len(part) < 500: break
@@ -58,6 +66,6 @@ for r in rows:
         "roles1": r.get("PB_Team1PicksByRoleOrder") or "", "roles2": r.get("PB_Team2PicksByRoleOrder") or "",
     })
 out.sort(key=lambda o: (o["date"], o["match"], o["game"]))
-with open("data/lck_draft.csv", "w", newline="", encoding="utf-8") as f:
+with open(OUT, "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=list(out[0].keys())); w.writeheader(); w.writerows(out)
 print("games:", len(out), file=sys.stderr)
