@@ -4,7 +4,7 @@ function run(P,from,to){
   const S=M.makeModel(D.champs.length,D.teams.length,P,(D.players||[]).length);
   const acc={B:[0,0,0,0,0],P:[0,0,0,0,0]};// n, top1, top3, top5, top10
   D.games.forEach((g,idx)=>{
-    if(g.dt>=from&&g.dt<to){
+    if(g.dt>=from&&g.dt<to&&!g.ext){
       const locked=M.lockedFor(D.games,idx);
       for(let i=0;i<20;i++){const c=g.a[i];if(c<0)continue;
         const pr=M.predict(S,{t:g.t,a:g.a.slice(0,i),locked,patch:g.pt,pl:g.pl});const rk=pr.findIndex(o=>o.c===c);

@@ -4,8 +4,9 @@ const ORDER=[[0,'B'],[1,'B'],[0,'B'],[1,'B'],[0,'B'],[1,'B'],[0,'P'],[1,'P'],[1,
 const PHASE=i=>i<6?0:i<12?1:i<16?2:3;
 const PICKIDX=[[6,9,10,17,18],[7,8,11,16,19]];
 // Tuned by random search on 2025 games (scripts/backtest.js), tested on 2026.
+// wExt: LPL/LEC games count 0.2 of an LCK game in the meta counters (best on 2025 validation).
 // wPatch (same-patch frequency) tested and left off: the 9-day half-life already tracks the patch.
-const DEF={half:9,wPh:1.53,wTeam:0.73,wOpp:0.52,wRole:1.47,wSyn:1.6,wCnt:1.66,a:1.16,wPatch:0,patchM:20,wPl:0.43,plHalf:53,plB:0.28};
+const DEF={half:9,wPh:1.53,wTeam:0.73,wOpp:0.52,wRole:1.47,wSyn:1.6,wCnt:1.66,a:1.16,wPatch:0,patchM:20,wPl:0.43,plHalf:53,plB:0.28,wExt:0.2};
 
 function makeModel(nC,nT,P,nP){
   P=Object.assign({},DEF,P||{});
@@ -31,19 +32,22 @@ function decayTo(S,day){
 function update(S,g){
   decayTo(S,g.day);
   const nC=S.nC;
-  g.a.forEach((c,i)=>{if(c<0)return;const ph=PHASE(i);S.ph[ph][c]+=1;
+  // games from other leagues (g.ext) only feed the meta counters, scaled by wExt
+  const ew=g.ext?S.P.wExt:1;if(!ew)return;
+  g.a.forEach((c,i)=>{if(c<0)return;const ph=PHASE(i);S.ph[ph][c]+=ew;
     const [side,k]=ORDER[i];const t=g.t[side],o=g.t[1-side];
+    if(g.ext){if(k==='P')S.pk[c]+=ew;return}
     if(k==='B')S.tb[t][c]+=1;else{S.tp[t][c]+=1;S.vs[o][c]+=1;S.pk[c]+=1}});
-  for(let p=0;p<4;p++)S.phN[p]+=p%2?6:(p===0?6:4);
-  g.t.forEach(t=>S.tg[t]+=1);
+  for(let p=0;p<4;p++)S.phN[p]+=ew*(p===2?4:6);
+  if(!g.ext)g.t.forEach(t=>S.tg[t]+=1);
   if(g.pt){if(!S.pp.has(g.pt))S.pp.set(g.pt,{ph:[0,1,2,3].map(()=>new Float64Array(nC)),n:new Float64Array(4)});const q=S.pp.get(g.pt);
-    g.a.forEach((c,i)=>{if(c>=0)q.ph[PHASE(i)][c]+=1});for(let p=0;p<4;p++)q.n[p]+=p===2?4:6;}
+    g.a.forEach((c,i)=>{if(c>=0)q.ph[PHASE(i)][c]+=ew});for(let p=0;p<4;p++)q.n[p]+=ew*(p===2?4:6);}
   if(g.pl)g.pl.forEach((ps,s)=>ps.forEach((p,r)=>{const c=g.roles[s][r];if(p>=0&&c>=0&&S.pl[p]){S.pl[p][c]+=1;S.plg[p]+=1}}));
-  g.roles.forEach(rs=>rs.forEach((c,r)=>{if(c>=0)S.role[c][r]+=1}));
+  g.roles.forEach(rs=>rs.forEach((c,r)=>{if(c>=0)S.role[c][r]+=ew}));
   for(let s=0;s<2;s++){const mine=g.roles[s],opp=g.roles[1-s];
-    for(const a of mine)for(const b of mine)if(a>=0&&b>=0&&a!==b)S.pair[a*nC+b]+=1;
-    mine.forEach((a,r)=>{const b=opp[r];if(a>=0&&b>=0)S.cnt[a*nC+b]+=1});}
-  S.games++;
+    for(const a of mine)for(const b of mine)if(a>=0&&b>=0&&a!==b)S.pair[a*nC+b]+=ew;
+    mine.forEach((a,r)=>{const b=opp[r];if(a>=0&&b>=0)S.cnt[a*nC+b]+=ew});}
+  S.games+=ew;
 }
 // state: {t:[a,b], a:[ids so far], locked:Set of fearless-locked ids}
 // returns [{c,p}] sorted, over every legal champion

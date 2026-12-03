@@ -5,6 +5,12 @@ TEAM = {"BRION":"HANJIN BRION","OKSavingsBank BRION":"HANJIN BRION","HANJIN BRIO
         "DRX":"Kiwoom DRX","Kiwoom DRX":"Kiwoom DRX","Dplus Kia":"Dplus KIA","Dplus KIA":"Dplus KIA",
         "FearX":"BNK FEARX","BNK FEARX":"BNK FEARX"}
 rows = list(csv.DictReader(open("data/lck_draft.csv", encoding="utf-8")))
+for lg in ("lpl", "lec"):  # other leagues: used only as extra meta signal
+    try:
+        for r in csv.DictReader(open(f"data/{lg}_draft.csv", encoding="utf-8")):
+            r["ext"] = lg.upper(); rows.append(r)
+    except FileNotFoundError:
+        pass
 # who played each role, per game and team (optional file)
 ROLES = {"Top": 0, "Jungle": 1, "Mid": 2, "Bot": 3, "Support": 4}
 lineup, players = {}, {}
@@ -37,12 +43,13 @@ for r in rows:
         rs = [cid(x.strip()) for x in r[k].split(",")] if r[k] else []
         roles.append((rs + [-1] * 5)[:5])
     day = (datetime.date.fromisoformat(r["date"][:10]) - d0).days
-    stage = r["stage"].split("/", 1)[1]
-    games.append({"m": r["match"].split("/", 1)[1], "g": int(r["game"] or 0), "st": stage, "day": day,
+    stage = r["stage"].split("/", 1)[1] if not r.get("ext") else r["stage"]
+    games.append({"m": r["match"] if r.get("ext") else r["match"].split("/", 1)[1], "g": int(r["game"] or 0), "st": stage, "day": day,
                   "dt": r["date"][:10], "pt": r["patch"], "t": [tid(r["team1"]), tid(r["team2"])],
                   "w": int(r["winner"] or 0), "blue": int(r["blue"]), "a": a, "roles": roles,
                   "pl": [lineup.get((r.get("game_id", ""), r[k]), [-1] * 5) for k in ("team1", "team2")],
+                  **({"ext": r["ext"]} if r.get("ext") else {}),
                   "fearless": 1 if day >= (datetime.date(2025, 1, 1) - d0).days else 0})
 json.dump({"champs": list(champs), "teams": list(teams), "players": list(players), "games": games},
           open("data/games.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print(len(games), "games,", len(champs), "champs,", len(players), "players,", sum(1 for g in games if -1 not in g["pl"][0] + g["pl"][1]), "games with full lineups")
+print(sum(1 for g in games if not g.get("ext")), "LCK games,", sum(1 for g in games if g.get("ext")), "other,", len(champs), "champs,", len(players), "players,", sum(1 for g in games if -1 not in g["pl"][0] + g["pl"][1]), "games with full lineups")

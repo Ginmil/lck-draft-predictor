@@ -134,8 +134,8 @@ a{color:var(--blue)}
 
 <section class="band" id="method"><div class="wrap" style="max-width:820px">
   <h2>모델이 보는 것과 한계</h2>
-  <p>각 차례마다 아직 고를 수 있는 챔피언 전부에 점수를 매기고 확률로 바꿔요. 점수에는 그 차례(1·2페이즈 밴과 픽)에서 최근 자주 나온 챔피언, 그 팀이 자주 고르거나 밴하는 챔피언, 상대 팀이 잘 쓰는 챔피언(밴 대상), 아직 비어 있는 포지션, 같은 팀 챔피언과의 조합, 맞라인 상대와의 상성이 들어갑니다. 출전 선수 다섯 명이 각 포지션에서 최근 쓴 챔피언(선수 챔피언 폭)도 반영해요. 시뮬레이션에서는 각 팀의 가장 최근 출전 명단을 씁니다. 최근 경기일수록 더 크게 반영하고(약 9일마다 절반), 피어리스 규칙으로 이전 세트에서 쓴 챔피언은 후보에서 뺍니다.</p>
-  <p>가중치는 2025 시즌으로 맞추고, 정확도는 학습에 쓰지 않은 2026 시즌으로 쟀어요. 선수 개인 챔피언 폭, 패치 노트, 스크림 정보는 모르기 때문에 새 패치 직후나 깜짝 픽에는 약합니다. 같은 기준으로 단계별 메타 빈도만 쓰면 밴 Top-5가 46%, 픽 Top-5가 32%라서, 팀 성향·선수·조합 정보가 16~19%p를 더해 줍니다. 같은 패치 경기만 따로 더 반영하는 방법도 시험했지만, 최근 경기 가중치가 이미 그 역할을 해서 정확도가 오르지 않아 넣지 않았어요.</p>
+  <p>각 차례마다 아직 고를 수 있는 챔피언 전부에 점수를 매기고 확률로 바꿔요. 점수에는 그 차례(1·2페이즈 밴과 픽)에서 최근 자주 나온 챔피언, 그 팀이 자주 고르거나 밴하는 챔피언, 상대 팀이 잘 쓰는 챔피언(밴 대상), 아직 비어 있는 포지션, 같은 팀 챔피언과의 조합, 맞라인 상대와의 상성이 들어갑니다. LPL·LEC 경기도 LCK 한 경기의 0.2배 무게로 메타 빈도와 조합 정보에만 더해요(팀·선수 성향에는 쓰지 않아요). 출전 선수 다섯 명이 각 포지션에서 최근 쓴 챔피언(선수 챔피언 폭)도 반영해요. 시뮬레이션에서는 각 팀의 가장 최근 출전 명단을 씁니다. 최근 경기일수록 더 크게 반영하고(약 9일마다 절반), 피어리스 규칙으로 이전 세트에서 쓴 챔피언은 후보에서 뺍니다.</p>
+  <p>가중치는 2025 시즌으로 맞추고, 정확도는 학습에 쓰지 않은 2026 시즌으로 쟀어요. 선수 개인 챔피언 폭, 패치 노트, 스크림 정보는 모르기 때문에 새 패치 직후나 깜짝 픽에는 약합니다. 같은 기준으로 단계별 메타 빈도만 쓰면 밴 Top-5가 46%, 픽 Top-5가 32%라서, 팀 성향·선수·조합 정보와 다른 리그 메타가 16~20%p를 더해 줍니다. 같은 패치 경기만 따로 더 반영하는 방법도 시험했지만, 최근 경기 가중치가 이미 그 역할을 해서 정확도가 오르지 않아 넣지 않았어요.</p>
   <p class="small mute" id="src"></p>
 </div></section>
 
@@ -147,28 +147,29 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=x=>Math.round(x*100)+'%';
 const ROLE=['탑','정글','미드','원딜','서폿'];
-let D,ST,C,T,S_ALL,roleOf,lastLine,lastPatch,mode='sim',sim={a:[],locked:new Set()},rep={idx:0,k:0,S:null};
+let D,ST,C,T,LCK,S_ALL,roleOf,lastLine,lastPatch,mode='sim',sim={a:[],locked:new Set()},rep={idx:0,k:0,S:null};
 const cn=c=>c<0?'없음':(window.KO[C[c]]||C[c]);
 const tn=t=>window.TEAMKO[T[t]]||T[t];
 Promise.all([fetch('data/games.json').then(r=>r.json()),fetch('data/stats.json').then(r=>r.json())]).then(([d,s])=>{D=d;ST=s;C=d.champs;T=d.teams;init()}).catch(e=>{$('turn').textContent='데이터를 불러오지 못했어요: '+e.message});
 
 function init(){
+  LCK=D.games.filter(g=>!g.ext);
   S_ALL=makeModel(C.length,T.length,undefined,(D.players||[]).length);D.games.forEach(g=>update(S_ALL,g));
-  lastLine=new Map();D.games.forEach(g=>g.t.forEach((t,s)=>{if(g.pl&&!g.pl[s].includes(-1))lastLine.set(t,g.pl[s])}));lastPatch=D.games[D.games.length-1].pt;
+  lastLine=new Map();D.games.forEach(g=>g.t.forEach((t,s)=>{if(g.pl&&!g.pl[s].includes(-1))lastLine.set(t,g.pl[s])}));lastPatch=LCK[LCK.length-1].pt;
   roleOf=C.map((_,c)=>{const r=S_ALL.role[c];let b=0;for(let i=1;i<5;i++)if(r[i]>r[b])b=i;return r[b]>0?b:-1});
   $('kGames').textContent=ST.games;$('h1').textContent=`다음 밴은 5개 후보 안에 ${pct(ST.B.t5)}, 다음 픽은 ${pct(ST.P.t5)} 들어옵니다`;
   const k=[[ST.B.t5,'다음 밴, 5개 후보 안'],[ST.P.t5,'다음 픽, 5개 후보 안'],[ST.B.t10,'다음 밴, 10개 후보 안'],[ST.P.t10,'다음 픽, 10개 후보 안']];
-  $('kpis').innerHTML=k.map(([v,l])=>`<div class="kpi"><b>${pct(v)}</b><span>${l}</span></div>`).join('')+`<div class="kpi"><b>${D.games.length.toLocaleString()}</b><span>학습한 게임 (마지막 ${esc(ST.last)})</span></div>`;
+  $('kpis').innerHTML=k.map(([v,l])=>`<div class="kpi"><b>${pct(v)}</b><span>${l}</span></div>`).join('')+`<div class="kpi"><b>${LCK.length.toLocaleString()}</b><span>학습한 LCK 게임 (마지막 ${esc(ST.last)})</span></div>`;
   $('champList').innerHTML=C.map((c,i)=>`<option value="${esc(cn(i))} (${esc(c)})"></option>`).join('');
-  const recent=new Set(D.games.filter(g=>g.dt>='2026-01-01').flatMap(g=>g.t));
+  const recent=new Set(LCK.filter(g=>g.dt>='2026-01-01').flatMap(g=>g.t));
   const opts=[...recent].sort((a,b)=>tn(a).localeCompare(tn(b),'ko')).map(t=>`<option value="${t}">${esc(tn(t))}</option>`).join('');
   $('t0').innerHTML=opts;$('t1').innerHTML=opts;$('tt').innerHTML=opts;
-  const last=D.games[D.games.length-1];$('t0').value=last.t[0];$('t1').value=last.t[1];$('tt').value=last.t[0];
-  const g26=D.games.map((g,i)=>[g,i]).filter(([g])=>g.dt>='2026-01-01').reverse();
+  const last=LCK[LCK.length-1];$('t0').value=last.t[0];$('t1').value=last.t[1];$('tt').value=last.t[0];
+  const g26=D.games.map((g,i)=>[g,i]).filter(([g])=>!g.ext&&g.dt>='2026-01-01').reverse();
   $('game').innerHTML=g26.map(([g,i])=>`<option value="${i}">${esc(g.dt.slice(5))} ${esc(tn(g.t[0]))} vs ${esc(tn(g.t[1]))} · ${g.g||1}세트 · ${esc(g.st.replace(/^\d+ Season\//,''))}</option>`).join('');
   rep.idx=g26.length?g26[0][1]:0;
   bind();renderDraft();renderSlots();renderTeam();renderMeta();
-  $('src').innerHTML=`데이터: <a href="https://lol.fandom.com/wiki/League_of_Legends_Esports_Wiki">Leaguepedia</a> (CC BY-SA 3.0), LCK 2024~2026 ${D.games.length.toLocaleString()}게임, 마지막 경기 ${esc(ST.last)}. 매일 06:00(KST)에 GitHub 레포에서 자동 갱신됩니다. 이 페이지 데이터 기준일 ${esc(ST.built)}.`;
+  $('src').innerHTML=`데이터: <a href="https://lol.fandom.com/wiki/League_of_Legends_Esports_Wiki">Leaguepedia</a> (CC BY-SA 3.0), LCK 2024~2026 ${LCK.length.toLocaleString()}게임과 메타 보강용 LPL·LEC ${(D.games.length-LCK.length).toLocaleString()}게임, LCK 마지막 경기 ${esc(ST.last)}. 매일 06:00(KST)에 GitHub 레포에서 자동 갱신됩니다. 이 페이지 데이터 기준일 ${esc(ST.built)}.`;
 }
 function champFromInput(v){v=v.trim();if(!v)return -1;const m=v.match(/\(([^)]+)\)\s*$/);const key=(m?m[1]:v).toLowerCase();
   let i=C.findIndex(c=>c.toLowerCase()===key);if(i<0)i=C.findIndex((c,j)=>cn(j)===v||cn(j)===key);
@@ -241,7 +242,7 @@ const inc=(m,c)=>{if(c>=0)m.set(c,(m.get(c)||0)+1)};
 function lst(m,n,cls,den){const a=[...m].sort((x,y)=>y[1]-x[1]).slice(0,10);if(!a.length)return '<p class="mute small">데이터가 없어요.</p>';const mx=a[0][1];
   return `<ul class="lst ${cls}">`+a.map(([c,v])=>`<li><span>${esc(cn(c))}<span class="track"><i style="width:${v/mx*100}%"></i></span></span><span class="n num">${den?pct(v/den):v}</span></li>`).join('')+'</ul>'}
 function renderTeam(){
-  const t=+$('tt').value,all=$('tp').value==='all';const f=g=>(all||g.dt>='2026-01-01')&&g.t.includes(t);
+  const t=+$('tt').value,all=$('tp').value==='all';const f=g=>!g.ext&&(all||g.dt>='2026-01-01')&&g.t.includes(t);
   let n=0;D.games.forEach(g=>{if(f(g))n++});
   const bans=count(f,(g,m)=>{const s=g.t.indexOf(t);g.a.forEach((c,i)=>{if(ORDER[i][0]===s&&ORDER[i][1]==='B')inc(m,c)})});
   const picks=count(f,(g,m)=>{const s=g.t.indexOf(t);g.a.forEach((c,i)=>{if(ORDER[i][0]===s&&ORDER[i][1]==='P')inc(m,c)})});
@@ -254,7 +255,7 @@ function renderTeam(){
   <div class="card"><h3>선픽일 때 첫 픽</h3><p class="small mute" style="margin:0 0 6px">선픽 ${nf}게임 기준 횟수</p>${lst(fp,10,'g',0)}</div>`;
 }
 function renderMeta(){
-  const gs=D.games.filter(g=>g.dt>='2026-01-01');const n=gs.length;const pk=new Map(),bn=new Map(),win=new Map();
+  const gs=LCK.filter(g=>g.dt>='2026-01-01');const n=gs.length;const pk=new Map(),bn=new Map(),win=new Map();
   gs.forEach(g=>g.a.forEach((c,i)=>{if(c<0)return;const [s,k]=ORDER[i];if(k==='B')inc(bn,c);else{inc(pk,c);if(g.w===s+1)inc(win,c)}}));
   const rows=C.map((_,c)=>({c,p:pk.get(c)||0,b:bn.get(c)||0,w:win.get(c)||0})).filter(r=>r.p+r.b>0).sort((x,y)=>(y.p+y.b)-(x.p+x.b)).slice(0,20);
   $('metaT').innerHTML=`<thead><tr><th>챔피언</th><th>주 포지션</th><th class="n">관여율</th><th class="n">픽</th><th class="n">밴</th><th class="n">승률</th></tr></thead><tbody>`+
