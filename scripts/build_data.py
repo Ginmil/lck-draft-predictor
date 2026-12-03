@@ -1,0 +1,37 @@
+"""data/lck_draft.csv -> data/games.json (compact, for the model and dashboard)."""
+import csv, json, datetime, re
+TEAM = {"BRION":"HANJIN BRION","OKSavingsBank BRION":"HANJIN BRION","HANJIN BRION":"HANJIN BRION",
+        "DN Freecs":"DN SOOPers","Kwangdong Freecs":"DN SOOPers","DN SOOPers":"DN SOOPers",
+        "DRX":"Kiwoom DRX","Kiwoom DRX":"Kiwoom DRX","Dplus Kia":"Dplus KIA","Dplus KIA":"Dplus KIA",
+        "FearX":"BNK FEARX","BNK FEARX":"BNK FEARX"}
+rows = list(csv.DictReader(open("data/lck_draft.csv", encoding="utf-8")))
+# fill missing dates from the same match, else from the stage's neighbouring games
+bymatch = {}
+for r in rows:
+    if r["date"]: bymatch.setdefault(r["match"], r["date"])
+for r in rows:
+    if not r["date"]: r["date"] = bymatch.get(r["match"], "")
+def gnum(r):
+    m = re.search(r"_(\d+)$", r["match"]); return int(r["game"] or 0)
+rows = [r for r in rows if r["date"]]
+rows.sort(key=lambda r: (r["date"], r["match"], int(r["game"] or 0)))
+champs, teams = {}, {}
+cid = lambda c: -1 if not c else champs.setdefault(c, len(champs))
+tid = lambda t: teams.setdefault(TEAM.get(t, t), len(teams))
+d0 = datetime.date(2024, 1, 1)
+games = []
+for r in rows:
+    a = [cid(r[f"a{i}"]) for i in range(1, 21)]
+    roles = []
+    for k in ("roles1", "roles2"):
+        rs = [cid(x.strip()) for x in r[k].split(",")] if r[k] else []
+        roles.append((rs + [-1] * 5)[:5])
+    day = (datetime.date.fromisoformat(r["date"][:10]) - d0).days
+    stage = r["stage"].split("/", 1)[1]
+    games.append({"m": r["match"].split("/", 1)[1], "g": int(r["game"] or 0), "st": stage, "day": day,
+                  "dt": r["date"][:10], "pt": r["patch"], "t": [tid(r["team1"]), tid(r["team2"])],
+                  "w": int(r["winner"] or 0), "blue": int(r["blue"]), "a": a, "roles": roles,
+                  "fearless": 1 if day >= (datetime.date(2025, 1, 1) - d0).days else 0})
+json.dump({"champs": list(champs), "teams": list(teams), "games": games},
+          open("data/games.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+print(len(games), "games,", len(champs), "champs,", list(teams))
