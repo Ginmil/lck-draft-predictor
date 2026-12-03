@@ -16,3 +16,7 @@ LCK 경기의 밴픽 순서를 바탕으로 다음 밴/픽을 예측합니다.
 - `scripts/stats.js`: 대시보드용 슬롯별 정확도 → `data/stats.json`
 
 2026 시즌(503게임) 검증: 다음 밴 Top-5 적중 61%, 다음 픽 Top-5 적중 49%.
+
+## 대시보드
+
+`site/`는 Claude 아티팩트로 게시한 대시보드 원본입니다. 게시할 때 `model.js`와 `data/games.json`, `data/stats.json`을 같은 폴더에 함께 올립니다.
