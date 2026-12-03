@@ -1,14 +1,14 @@
 // Precompute 2026 backtest accuracy per draft slot for the dashboard.
 const M=require('../model.js');const D=require('../data/games.json');const fs=require('fs');
 const from=process.argv[2]||'2026-01-01';
-const S=M.makeModel(D.champs.length,D.teams.length);
+const S=M.makeModel(D.champs.length,D.teams.length,undefined,(D.players||[]).length);
 const slot=[...Array(20)].map(()=>({n:0,t1:0,t5:0,t10:0}));
 const tot={B:{n:0,t1:0,t5:0,t10:0},P:{n:0,t1:0,t5:0,t10:0}};
 let games=0;
 D.games.forEach((g,idx)=>{
   if(g.dt>=from){games++;const locked=M.lockedFor(D.games,idx);
     for(let i=0;i<20;i++){const c=g.a[i];if(c<0)continue;
-      const rk=M.predict(S,{t:g.t,a:g.a.slice(0,i),locked}).findIndex(o=>o.c===c);
+      const rk=M.predict(S,{t:g.t,a:g.a.slice(0,i),locked,patch:g.pt,pl:g.pl}).findIndex(o=>o.c===c);
       for(const o of [slot[i],tot[M.ORDER[i][1]]]){o.n++;if(rk===0)o.t1++;if(rk>=0&&rk<5)o.t5++;if(rk>=0&&rk<10)o.t10++;}}}
   M.update(S,g);});
 const r=o=>({n:o.n,t1:+(o.t1/o.n).toFixed(3),t5:+(o.t5/o.n).toFixed(3),t10:+(o.t10/o.n).toFixed(3)});

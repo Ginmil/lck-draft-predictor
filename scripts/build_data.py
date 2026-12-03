@@ -5,6 +5,16 @@ TEAM = {"BRION":"HANJIN BRION","OKSavingsBank BRION":"HANJIN BRION","HANJIN BRIO
         "DRX":"Kiwoom DRX","Kiwoom DRX":"Kiwoom DRX","Dplus Kia":"Dplus KIA","Dplus KIA":"Dplus KIA",
         "FearX":"BNK FEARX","BNK FEARX":"BNK FEARX"}
 rows = list(csv.DictReader(open("data/lck_draft.csv", encoding="utf-8")))
+# who played each role, per game and team (optional file)
+ROLES = {"Top": 0, "Jungle": 1, "Mid": 2, "Bot": 3, "Support": 4}
+lineup, players = {}, {}
+try:
+    for p in csv.DictReader(open("data/lck_players.csv", encoding="utf-8")):
+        r = ROLES.get(p["role"])
+        if r is None or not p["player"]: continue
+        lineup.setdefault((p["game_id"], p["team"]), [-1] * 5)[r] = players.setdefault(p["player"], len(players))
+except FileNotFoundError:
+    pass
 # fill missing dates from the same match, else from the stage's neighbouring games
 bymatch = {}
 for r in rows:
@@ -31,7 +41,8 @@ for r in rows:
     games.append({"m": r["match"].split("/", 1)[1], "g": int(r["game"] or 0), "st": stage, "day": day,
                   "dt": r["date"][:10], "pt": r["patch"], "t": [tid(r["team1"]), tid(r["team2"])],
                   "w": int(r["winner"] or 0), "blue": int(r["blue"]), "a": a, "roles": roles,
+                  "pl": [lineup.get((r.get("game_id", ""), r[k]), [-1] * 5) for k in ("team1", "team2")],
                   "fearless": 1 if day >= (datetime.date(2025, 1, 1) - d0).days else 0})
-json.dump({"champs": list(champs), "teams": list(teams), "games": games},
+json.dump({"champs": list(champs), "teams": list(teams), "players": list(players), "games": games},
           open("data/games.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print(len(games), "games,", len(champs), "champs,", list(teams))
+print(len(games), "games,", len(champs), "champs,", len(players), "players,", sum(1 for g in games if -1 not in g["pl"][0] + g["pl"][1]), "games with full lineups")
