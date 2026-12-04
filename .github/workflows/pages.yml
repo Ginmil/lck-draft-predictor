@@ -2,7 +2,7 @@ name: Deploy dashboard to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "model.js", "data/*.json"]
+    paths: ["index.html", "ko.js", "model.js", "data/*.json"]
   workflow_run:
     workflows: ["Fetch LCK draft data"]
     types: [completed]
@@ -25,7 +25,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site/data
-          cp site/index.html site/ko.js model.js _site/
+          cp index.html ko.js model.js _site/
           cp data/games.json data/stats.json data/gbm.json data/gbm_test.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

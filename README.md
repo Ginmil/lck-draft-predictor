@@ -19,7 +19,7 @@ LCK 경기의 밴픽 순서를 바탕으로 다음 밴/픽을 예측합니다.
 
 ## 대시보드
 
-`site/`는 Claude 아티팩트로 게시한 대시보드 원본입니다. 게시할 때 `model.js`와 `data/games.json`, `data/stats.json`을 같은 폴더에 함께 올립니다.
+대시보드는 레포 맨 위의 `index.html`(와 `ko.js`, `model.js`, `data/`)입니다. 레포 자체가 그대로 사이트라서 GitHub Pages를 브랜치 방식이나 Actions 방식 어느 쪽으로 켜도 동작합니다.
 
 ## 학습형 픽 모델
 
@@ -32,5 +32,5 @@ LCK 경기의 밴픽 순서를 바탕으로 다음 밴/픽을 예측합니다.
 
 ## 웹에서 보기 (GitHub Pages)
 
-`.github/workflows/pages.yml`이 `site/`와 데이터를 묶어 GitHub Pages로 배포합니다. 매일 데이터 수집이 끝나면 다시 배포돼요.
+`.github/workflows/pages.yml`이 대시보드와 데이터를 묶어 GitHub Pages로 배포합니다(Pages Source가 GitHub Actions일 때). Source가 브랜치(main, 루트)여도 같은 화면이 나옵니다. 매일 데이터 수집이 끝나면 다시 배포돼요.
 주소: https://ginmil.github.io/lck-draft-predictor/
