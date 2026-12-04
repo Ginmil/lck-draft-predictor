@@ -8,7 +8,7 @@ const PICKIDX=[[6,9,10,17,18],[7,8,11,16,19]];
 // wPatch (same-patch frequency) tested and left off: the 9-day half-life already tracks the patch.
 // wSerT/wSerO: bonus for champions this team / the opponent banned earlier in the same series.
 // wH2H: what this team banned and picked against this specific opponent before.
-const DEF={half:9,wPh:1.53,wTeam:0.9,wOpp:0.52,wRole:1.29,wSyn:1.42,wCnt:2.08,a:1.16,wPatch:0,patchM:20,wPl:0.42,plHalf:53,plB:0.28,wExt:0.2,wSerT:1.06,wSerO:0.25,wH2H:0.17,h2hM:1.95,h2hHalf:137};
+const DEF={half:9,wPh:1.53,wTeam:0.9,wOpp:0.52,wRole:1.29,wSyn:1.42,wCnt:2.08,a:1.16,wPatch:0,patchM:20,wPl:0.42,plHalf:53,plB:0.28,wExt:0.2,wSerT:1.06,wSerO:0.25,wH2H:0.17,h2hM:1.95,h2hHalf:137,wTgt:0,tgtM:4,wThr:0};
 
 function makeModel(nC,nT,P,nP){
   P=Object.assign({},DEF,P||{});
@@ -18,7 +18,8 @@ function makeModel(nC,nT,P,nP){
     vs:[...Array(nT)].map(()=>z(nC)), // picks made against team t (what opponents play into them)
     role:[...Array(nC)].map(()=>z(5)),pk:z(nC),pair:z(nC*nC),cnt:z(nC*nC),games:0,
     hb:new Float64Array(nT*nT*nC),hp:new Float64Array(nT*nT*nC),hg:new Float64Array(nT*nT),hDay:null,
-    pp:new Map(),plDay:null,pl:[...Array(nP||0)].map(()=>z(nC)),plg:z(nP||0)};
+    pp:new Map(),plDay:null,pl:[...Array(nP||0)].map(()=>z(nC)),plg:z(nP||0),
+    plw:[...Array(nP||0)].map(()=>z(nC)),ba:[...Array(nT)].map(()=>z(nC)),lb:z(nC),lg:0};
   return S;
 }
 function decayTo(S,day){
@@ -28,7 +29,8 @@ function decayTo(S,day){
     S.ph.forEach(m);m(S.phN);S.tp.forEach(m);S.tb.forEach(m);S.vs.forEach(m);m(S.tg);m(S.pk);m(S.pair);m(S.cnt);
   }
   if(S.day===null||day>S.day)S.day=day;
-  if(S.plDay!==null&&day>S.plDay){const f=Math.pow(0.5,(day-S.plDay)/S.P.plHalf);S.pl.forEach(a=>{for(let i=0;i<a.length;i++)a[i]*=f});for(let i=0;i<S.plg.length;i++)S.plg[i]*=f}
+  if(S.plDay!==null&&day>S.plDay){const f=Math.pow(0.5,(day-S.plDay)/S.P.plHalf);S.pl.forEach(a=>{for(let i=0;i<a.length;i++)a[i]*=f});for(let i=0;i<S.plg.length;i++)S.plg[i]*=f;
+    S.plw.forEach(a=>{for(let i=0;i<a.length;i++)a[i]*=f});S.ba.forEach(a=>{for(let i=0;i<a.length;i++)a[i]*=f});for(let i=0;i<S.lb.length;i++)S.lb[i]*=f;S.lg*=f}
   if(S.plDay===null||day>S.plDay)S.plDay=day;
   if(S.P.wH2H&&S.hDay!==null&&day>S.hDay){const f=Math.pow(0.5,(day-S.hDay)/S.P.h2hHalf);for(const a of [S.hb,S.hp,S.hg])for(let i=0;i<a.length;i++)if(a[i])a[i]*=f}
   if(S.hDay===null||day>S.hDay)S.hDay=day;
@@ -49,7 +51,9 @@ function update(S,g){
       g.a.forEach((c,i)=>{if(c<0||ORDER[i][0]!==s)return;if(ORDER[i][1]==='B')S.hb[b+c]+=1;else S.hp[b+c]+=1})}}
   if(g.pt){if(!S.pp.has(g.pt))S.pp.set(g.pt,{ph:[0,1,2,3].map(()=>new Float64Array(nC)),n:new Float64Array(4)});const q=S.pp.get(g.pt);
     g.a.forEach((c,i)=>{if(c>=0)q.ph[PHASE(i)][c]+=ew});for(let p=0;p<4;p++)q.n[p]+=ew*(p===2?4:6);}
-  if(g.pl)g.pl.forEach((ps,s)=>ps.forEach((p,r)=>{const c=g.roles[s][r];if(p>=0&&c>=0&&S.pl[p]){S.pl[p][c]+=1;S.plg[p]+=1}}));
+  if(g.pl&&!g.ext)g.pl.forEach((ps,s)=>ps.forEach((p,r)=>{const c=g.roles[s][r];if(p>=0&&c>=0&&S.pl[p]){S.pl[p][c]+=1;S.plg[p]+=1;if(g.w===s+1)S.plw[p][c]+=1}}));
+  // bans aimed at each team (target bans), against the league's per-game ban rate
+  if(!g.ext){const seen=new Set();g.a.forEach((c,i)=>{if(c<0||ORDER[i][1]!=='B')return;S.ba[g.t[1-ORDER[i][0]]][c]+=1;seen.add(c)});seen.forEach(c=>S.lb[c]+=1);S.lg+=1;}
   g.roles.forEach(rs=>rs.forEach((c,r)=>{if(c>=0)S.role[c][r]+=ew}));
   for(let s=0;s<2;s++){const mine=g.roles[s],opp=g.roles[1-s];
     for(const a of mine)for(const b of mine)if(a>=0&&b>=0&&a!==b)S.pair[a*nC+b]+=ew;
@@ -78,6 +82,10 @@ function predict(S,st){
       v+=wt*(p>=0&&S.pl[p]?(S.pl[p][c]+P.plB)/(S.plg[p]+P.plB*20):1/20)}return v/w*20}):null;
   const out=[];let tot=0;
   const nLocked=st.locked?st.locked.size:0;
+  // threat: a player's comfort on a champion times their (smoothed) win rate with it
+  const threat=(c,s,openR)=>{if(!st.pl)return 0;const r=rp(c);let v=0,w=0;for(let x=0;x<5;x++){const p=st.pl[s][x];const wt=r[x]*(openR[x]+0.05);w+=wt;
+      if(p>=0&&S.pl[p]){const n=S.pl[p][c];v+=wt*(n/(S.plg[p]+1))*((S.plw[p][c]+1)/(n+2))}}return Math.log(v/w+0.002)};
+  const lgO=S.ba[O]?1:0;
   for(let c=0;c<nC;c++){
     if(used.has(c)||(st.locked&&st.locked.has(c)))continue;
     // feature terms (logs); the hand-tuned score is their weighted sum
@@ -102,10 +110,13 @@ function predict(S,st){
       {const tr=(S.tb[T][c]+P.a)/(tg+P.a*5);fH2H=Math.log((S.hb[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
       if(ph===2){let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oOpp[x];fRole=Math.log(fit+0.02);}
     }
-    const ls=P.wPh*fPh+P.wPatch*fPatch+P.wPl*fPl+P.wTeam*fTeam+P.wOpp*fOpp+P.wH2H*fH2H+P.wRole*fRole+P.wSyn*fSyn+P.wCnt*fCnt+P.wSerT*fSerT+P.wSerO*fSerO;
+    let fTgt=0,fThr=0;
+    if(k==='B'){const lr=(S.lb[c]+0.5)/(S.lg+1);const og2=S.tg[O]>0?S.tg[O]:0;fTgt=Math.log((S.ba[O][c]+P.tgtM*lr)/(og2+P.tgtM)/lr);fThr=threat(c,1-side,ph===2?oOpp:[1,1,1,1,1])}
+    else fThr=threat(c,side,oMine);
+    const ls=P.wTgt*fTgt+P.wThr*fThr+P.wPh*fPh+P.wPatch*fPatch+P.wPl*fPl+P.wTeam*fTeam+P.wOpp*fOpp+P.wH2H*fH2H+P.wRole*fRole+P.wSyn*fSyn+P.wCnt*fCnt+P.wSerT*fSerT+P.wSerO*fSerO;
     const o={c,s:ls};
     if(st.feat||S.gbm)o.f=[ls,fPh,fPatch,fPl,fTeam,fOpp,fH2H,fRole,fSyn,fCnt,fSerT,fSerO,i,k==='B'?1:0,ph,mine.length,opp.length,nLocked,
-      Math.log((S.pk[c]+1)/(S.games+1)),...r,...oMine,...oOpp,st.blue==null?-1:(st.blue===side+1?1:0)];
+      Math.log((S.pk[c]+1)/(S.games+1)),...r,...oMine,...oOpp,st.blue==null?-1:(st.blue===side+1?1:0),fTgt,fThr];
     out.push(o);
   }
   const mx=Math.max(...out.map(o=>o.s));
@@ -128,7 +139,7 @@ function lockedFor(games,idx){
     h.a.forEach((c,i)=>{if(c>=0&&ORDER[i][1]==='P')L.add(c)})}
   return L;
 }
-const FEATURES=['hand','phase','patch','pool','team','opp','h2h','role','syn','cnt','serT','serO','turn','isBan','phaseNo','nMine','nOpp','nLocked','pickRate','r0','r1','r2','r3','r4','oM0','oM1','oM2','oM3','oM4','oO0','oO1','oO2','oO3','oO4','blue'];
+const FEATURES=['hand','phase','patch','pool','team','opp','h2h','role','syn','cnt','serT','serO','turn','isBan','phaseNo','nMine','nOpp','nLocked','pickRate','r0','r1','r2','r3','r4','oM0','oM1','oM2','oM3','oM4','oO0','oO1','oO2','oO3','oO4','blue','tgt','threat'];
 // LightGBM model dumped as compact arrays: each tree [split_feature[], threshold[], left[], right[], leaf_value[]]; child<0 means leaf ~child
 function gbmScore(m,f){let s=0;for(const t of m.trees){let n=0;while(n>=0){const v=f[t[0][n]];n=(v<=t[1][n]||(v!==v&&t[5]&&t[5][n]))?t[2][n]:t[3][n]}s+=t[4][~n]}return s}
 if(typeof module!=='undefined')module.exports={FEATURES,gbmScore,ORDER,PHASE,PICKIDX,DEF,makeModel,update,predict,lockedFor,seriesPrev};

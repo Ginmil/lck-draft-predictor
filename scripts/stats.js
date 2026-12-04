@@ -2,7 +2,7 @@
 const M=require('../model.js');const D=require('../data/games.json');const fs=require('fs');
 const from=process.argv[2]||'2026-01-01';
 const S=M.makeModel(D.champs.length,D.teams.length,undefined,(D.players||[]).length);
-// the dashboard's pick re-ranker, trained on games before 2026 only (data/gbm_test.json), for an honest 2026 score
+// the dashboard's re-rankers, trained on games before 2026 only (data/gbm_test.json), for an honest 2026 score
 try{S.gbm=require('../data/gbm_test.json')}catch(e){}
 const slot=[...Array(20)].map(()=>({n:0,t1:0,t5:0,t10:0}));
 const tot={B:{n:0,t1:0,t5:0,t10:0},P:{n:0,t1:0,t5:0,t10:0}};
