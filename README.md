@@ -20,3 +20,12 @@ LCK 경기의 밴픽 순서를 바탕으로 다음 밴/픽을 예측합니다.
 ## 대시보드
 
 `site/`는 Claude 아티팩트로 게시한 대시보드 원본입니다. 게시할 때 `model.js`와 `data/games.json`, `data/stats.json`을 같은 폴더에 함께 올립니다.
+
+## 학습형 픽 모델
+
+- `scripts/export_features.js`: 차례마다 손으로 만든 모델의 상위 40개 후보와 특징값을 `data/feat.bin`으로 내보냄 (각 경기는 이전 경기 정보만 사용)
+- `scripts/train_gbm.py`: LightGBM LambdaRank 재정렬 모델. 2025년 6월까지로 학습, 2025년 하반기로 조기 종료, 2026으로 평가. `--final`은 2026까지 포함해 다시 학습
+- `data/gbm.json`(대시보드 시뮬레이션용, 2026 포함 학습), `data/gbm_test.json`(평가·다시보기용, 2026 미포함)
+- 픽에만 사용합니다. 밴은 2026 평가에서 1순위 적중이 떨어져 기존 방식 유지.
+- 2026 시즌: 다음 픽 Top-5 적중 52% → 56%, Top-10 73% → 76%
+- 자동 수집(GitHub Actions)은 데이터만 갱신하고, 재학습은 `pip install lightgbm numpy` 후 위 두 스크립트를 실행합니다.

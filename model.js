@@ -77,34 +77,48 @@ function predict(S,st){
   const poolOf=st.pl?((c,s,openR)=>{const r=rp(c);let v=0,w=0;for(let x=0;x<5;x++){const p=st.pl[s][x];const wt=r[x]*(openR[x]+0.05);w+=wt;
       v+=wt*(p>=0&&S.pl[p]?(S.pl[p][c]+P.plB)/(S.plg[p]+P.plB*20):1/20)}return v/w*20}):null;
   const out=[];let tot=0;
+  const nLocked=st.locked?st.locked.size:0;
   for(let c=0;c<nC;c++){
     if(used.has(c)||(st.locked&&st.locked.has(c)))continue;
+    // feature terms (logs); the hand-tuned score is their weighted sum
     const gsh=(S.ph[ph][c]+P.a)/(S.phN[ph]+P.a*nC);
-    let ls=P.wPh*Math.log(gsh);
-    if(P.wPatch&&q)ls+=P.wPatch*Math.log((q.ph[ph][c]+P.patchM*gsh)/(q.n[ph]+P.patchM));
-    if(P.wPl&&poolOf){ls+=P.wPl*Math.log(poolOf(c,k==='P'?side:1-side,k==='P'?oMine:oOpp))}
+    const fPh=Math.log(gsh);
+    const fPatch=q?Math.log((q.ph[ph][c]+P.patchM*gsh)/(q.n[ph]+P.patchM)):0;
+    const fPl=poolOf?Math.log(poolOf(c,k==='P'?side:1-side,k==='P'?oMine:oOpp)):0;
+    const r=rp(c);let fTeam,fOpp,fH2H=0,fRole=0,fSyn=0,fCnt=0,fSerT=0,fSerO=0;
     if(k==='P'){
-      ls+=P.wTeam*Math.log((S.tp[T][c]+P.a)/(tg+P.a*5));
-      ls+=P.wOpp*Math.log((S.vs[O][c]+P.a)/(og+P.a*5)); // what works into this opponent
-      if(P.wH2H){const tr=(S.tp[T][c]+P.a)/(tg+P.a*5);ls+=P.wH2H*Math.log((S.hp[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
-      const r=rp(c);let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oMine[x];ls+=P.wRole*Math.log(fit+0.02);
+      fTeam=Math.log((S.tp[T][c]+P.a)/(tg+P.a*5));
+      fOpp=Math.log((S.vs[O][c]+P.a)/(og+P.a*5)); // what works into this opponent
+      {const tr=(S.tp[T][c]+P.a)/(tg+P.a*5);fH2H=Math.log((S.hp[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
+      let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oMine[x];fRole=Math.log(fit+0.02);
       let syn=0;for(const m of mine)syn+=Math.log((S.pair[c*nC+m]+P.a)/((S.pk[c]+1)*(S.pk[m]+1)/(S.games+1)*0.8+P.a));
-      ls+=P.wSyn*(mine.length?syn/mine.length:0);
+      fSyn=mine.length?syn/mine.length:0;
       let cn=0;for(const m of opp)cn+=Math.log((S.cnt[c*nC+m]+P.a)/((S.pk[c]+1)*(S.pk[m]+1)/(S.games+1)*0.2+P.a));
-      ls+=P.wCnt*(opp.length?cn/opp.length:0);
+      fCnt=opp.length?cn/opp.length:0;
     }else{
-      ls+=P.wTeam*Math.log((S.tb[T][c]+P.a)/(tg+P.a*5));
-      ls+=P.wOpp*Math.log((S.tp[O][c]+P.a)/(og+P.a*5)); // ban the opponent's comfort picks
-      if(serT.has(c))ls+=P.wSerT;if(serO.has(c))ls+=P.wSerO;
-      if(P.wH2H){const tr=(S.tb[T][c]+P.a)/(tg+P.a*5);ls+=P.wH2H*Math.log((S.hb[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
-      if(ph===2){const r=rp(c);let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oOpp[x];ls+=P.wRole*Math.log(fit+0.02);}
+      fTeam=Math.log((S.tb[T][c]+P.a)/(tg+P.a*5));
+      fOpp=Math.log((S.tp[O][c]+P.a)/(og+P.a*5)); // ban the opponent's comfort picks
+      fSerT=serT.has(c)?1:0;fSerO=serO.has(c)?1:0;
+      {const tr=(S.tb[T][c]+P.a)/(tg+P.a*5);fH2H=Math.log((S.hb[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
+      if(ph===2){let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oOpp[x];fRole=Math.log(fit+0.02);}
     }
-    out.push({c,s:ls});
+    const ls=P.wPh*fPh+P.wPatch*fPatch+P.wPl*fPl+P.wTeam*fTeam+P.wOpp*fOpp+P.wH2H*fH2H+P.wRole*fRole+P.wSyn*fSyn+P.wCnt*fCnt+P.wSerT*fSerT+P.wSerO*fSerO;
+    const o={c,s:ls};
+    if(st.feat||S.gbm)o.f=[ls,fPh,fPatch,fPl,fTeam,fOpp,fH2H,fRole,fSyn,fCnt,fSerT,fSerO,i,k==='B'?1:0,ph,mine.length,opp.length,nLocked,
+      Math.log((S.pk[c]+1)/(S.games+1)),...r,...oMine,...oOpp,st.blue==null?-1:(st.blue===side+1?1:0)];
+    out.push(o);
   }
   const mx=Math.max(...out.map(o=>o.s));
   out.forEach(o=>{o.p=Math.exp(o.s-mx);tot+=o.p});
   out.forEach(o=>o.p/=tot);
-  return out.sort((x,y)=>y.p-x.p);
+  out.sort((x,y)=>y.p-x.p);
+  // learned re-ranker: re-score the hand model's top candidates, keep their total probability
+  const G=S.gbm&&S.gbm[k];
+  if(G){const top=out.slice(0,G.topk),mass=top.reduce((a,o)=>a+o.p,0);
+    top.forEach(o=>o.g=gbmScore(G,o.f)/G.T);const gm=Math.max(...top.map(o=>o.g));let gt=0;
+    top.forEach(o=>{o.p=Math.exp(o.g-gm);gt+=o.p});top.forEach(o=>o.p=o.p/gt*mass);
+    return top.sort((x,y)=>y.p-x.p).concat(out.slice(G.topk));}
+  return out;
 }
 // Fearless: champions picked in earlier games of the same series
 function seriesPrev(games,idx){const g=games[idx],out=[];for(let j=idx-1;j>=0&&j>=idx-12;j--){const h=games[j];if(h.m===g.m&&!h.ext)out.push(h)}return out}
@@ -114,4 +128,7 @@ function lockedFor(games,idx){
     h.a.forEach((c,i)=>{if(c>=0&&ORDER[i][1]==='P')L.add(c)})}
   return L;
 }
-if(typeof module!=='undefined')module.exports={ORDER,PHASE,PICKIDX,DEF,makeModel,update,predict,lockedFor,seriesPrev};
+const FEATURES=['hand','phase','patch','pool','team','opp','h2h','role','syn','cnt','serT','serO','turn','isBan','phaseNo','nMine','nOpp','nLocked','pickRate','r0','r1','r2','r3','r4','oM0','oM1','oM2','oM3','oM4','oO0','oO1','oO2','oO3','oO4','blue'];
+// LightGBM model dumped as compact arrays: each tree [split_feature[], threshold[], left[], right[], leaf_value[]]; child<0 means leaf ~child
+function gbmScore(m,f){let s=0;for(const t of m.trees){let n=0;while(n>=0){const v=f[t[0][n]];n=(v<=t[1][n]||(v!==v&&t[5]&&t[5][n]))?t[2][n]:t[3][n]}s+=t[4][~n]}return s}
+if(typeof module!=='undefined')module.exports={FEATURES,gbmScore,ORDER,PHASE,PICKIDX,DEF,makeModel,update,predict,lockedFor,seriesPrev};
