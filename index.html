@@ -124,6 +124,15 @@ a{color:var(--blue)}
   <h2 id="teamTitle">팀별 밴픽 성향</h2>
   <div class="controls" style="margin:6px 0 0"><label class="f">팀<select id="tt"></select></label><label class="f">기간<select id="tp"><option value="2026">2026 시즌</option><option value="all">2024~2026 전체</option></select></label></div>
   <div class="cols" id="teamCols"></div>
+  <h3 class="ph" style="margin-top:28px">선수별 주력 챔피언과 상대의 견제</h3>
+  <p class="mute small" style="margin:2px 0 0;max-width:76ch">주력 챔피언마다 이 선수가 고른 횟수와 승률, 그리고 상대가 이 팀을 만났을 때 그 챔피언을 밴한 비율을 리그 평균과 나란히 보여줘요. 상대 밴이 리그 평균보다 크게 높으면 이 선수를 노린 타깃 밴일 가능성이 커요.</p>
+  <div class="cols" id="playerCols" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))"></div>
+</div></section>
+
+<section class="band" id="targets"><div class="wrap">
+  <h2 id="tgTitle">선수 때문에 생기는 타깃 밴</h2>
+  <p class="mute" style="margin:0;max-width:76ch">팀을 상대로 한 밴이 리그 평균보다 많은 챔피언을, 그 팀에서 그 챔피언을 가장 많이 쓴 선수와 묶었어요. 초과 밴은 "실제로 밴된 횟수 − 리그 평균대로라면 예상되는 횟수"예요. 위의 기간 선택을 따릅니다.</p>
+  <div class="scroll" style="margin-top:12px"><table id="tgT"></table></div>
 </div></section>
 
 <section class="band" id="meta"><div class="wrap">
@@ -170,7 +179,7 @@ function init(){
   const g26=D.games.map((g,i)=>[g,i]).filter(([g])=>!g.ext&&g.dt>='2026-01-01').reverse();
   $('game').innerHTML=g26.map(([g,i])=>`<option value="${i}">${esc(g.dt.slice(5))} ${esc(tn(g.t[0]))} vs ${esc(tn(g.t[1]))} · ${g.g||1}세트 · ${esc(g.st.replace(/^\d+ Season\//,''))}</option>`).join('');
   rep.idx=g26.length?g26[0][1]:0;
-  bind();renderDraft();renderSlots();renderTeam();renderMeta();
+  bind();renderDraft();renderSlots();renderTeam();renderTargets();renderMeta();
   $('src').innerHTML=`데이터: <a href="https://lol.fandom.com/wiki/League_of_Legends_Esports_Wiki">Leaguepedia</a> (CC BY-SA 3.0), LCK 2024~2026 ${LCK.length.toLocaleString()}게임과 메타 보강용 LPL·LEC ${(D.games.length-LCK.length).toLocaleString()}게임, LCK 마지막 경기 ${esc(ST.last)}. 매일 06:00(KST)에 GitHub 레포에서 자동 갱신됩니다. 이 페이지 데이터 기준일 ${esc(ST.built)}.`;
 }
 function champFromInput(v){v=v.trim();if(!v)return -1;const m=v.match(/\(([^)]+)\)\s*$/);const key=(m?m[1]:v).toLowerCase();
@@ -190,7 +199,7 @@ function bind(){
   $('q').onchange=()=>{const v=$('q').value;const c=C.findIndex((x,j)=>v===`${cn(j)} (${x})`);if(c>=0){choose(c);$('q').value=''}};
   $('lq').onkeydown=e=>{if(e.key==='Enter'){const c=champFromInput($('lq').value);if(c>=0){sim.locked.add(c);renderDraft()}$('lq').value=''}};
   $('locked').onclick=e=>{const b=e.target.closest('button[data-c]');if(b&&mode==='sim'){sim.locked.delete(+b.dataset.c);renderDraft()}};
-  $('tt').onchange=$('tp').onchange=renderTeam;
+  $('tt').onchange=renderTeam;$('tp').onchange=()=>{renderTeam();renderTargets()};
   document.addEventListener('keydown',e=>{if(mode!=='rep'||e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
 }
 function setMode(m){mode=m;$('mSim').setAttribute('aria-pressed',m==='sim');$('mRep').setAttribute('aria-pressed',m==='rep');
@@ -243,6 +252,36 @@ function count(filter,fn){const m=new Map();D.games.forEach(g=>{if(filter(g))fn(
 const inc=(m,c)=>{if(c>=0)m.set(c,(m.get(c)||0)+1)};
 function lst(m,n,cls,den){const a=[...m].sort((x,y)=>y[1]-x[1]).slice(0,10);if(!a.length)return '<p class="mute small">데이터가 없어요.</p>';const mx=a[0][1];
   return `<ul class="lst ${cls}">`+a.map(([c,v])=>`<li><span>${esc(cn(c))}<span class="track"><i style="width:${v/mx*100}%"></i></span></span><span class="n num">${den?pct(v/den):v}</span></li>`).join('')+'</ul>'}
+const pname=p=>String(D.players[p]).replace(/\s*\(.*\)$/,'');
+// per-period stats used by the player cards and the target-ban table
+function seasonStats(all){
+  const G=LCK.filter(g=>all||g.dt>='2026-01-01'),n=G.length,ban=new Map(),tg=new Map(),oppBan=new Map(),pp=new Map(),pickAll=new Map();
+  for(const g of G){const bset=new Set();g.a.forEach((c,i)=>{if(c>=0&&ORDER[i][1]==='B')bset.add(c)});bset.forEach(c=>inc(ban,c));
+    g.t.forEach((t,s)=>{tg.set(t,(tg.get(t)||0)+1);if(!oppBan.has(t))oppBan.set(t,new Map());
+      g.a.forEach((c,i)=>{if(c>=0&&ORDER[i][1]==='B'&&ORDER[i][0]!==s)inc(oppBan.get(t),c)});
+      (g.pl&&g.pl[s]||[]).forEach((p,r)=>{const c=g.roles[s][r];if(p<0||c<0)return;inc(pickAll,c);
+        if(!pp.has(p))pp.set(p,{team:t,role:r,games:0,last:'',c:new Map(),w:new Map()});const o=pp.get(p);o.games++;if(g.dt>=o.last){o.last=g.dt;o.team=t;o.role=r}
+        inc(o.c,c);if(g.w===s+1)inc(o.w,c)})})}
+  return{G,n,ban,tg,oppBan,pp,pickAll};
+}
+function renderPlayers(st,t){
+  const ps=[...st.pp].filter(([p,o])=>o.team===t&&o.games>=5).sort((a,b)=>a[1].role-b[1].role||b[1].games-a[1].games);
+  const tgN=st.tg.get(t)||0,ob=st.oppBan.get(t)||new Map();
+  $('playerCols').innerHTML=ps.length?ps.map(([p,o])=>{const top=[...o.c].sort((a,b)=>b[1]-a[1]).slice(0,6);
+    return `<div class="card"><h3>${esc(pname(p))} <span class="mute small">${ROLE[o.role]} · ${o.games}게임</span></h3><table><thead><tr><th>챔피언</th><th class="n">픽</th><th class="n">승률</th><th class="n">상대 밴</th><th class="n">리그</th></tr></thead><tbody>`+
+    top.map(([c,k])=>{const w=o.w.get(c)||0,r1=(ob.get(c)||0)/Math.max(tgN,1),r0=(st.ban.get(c)||0)/st.n,hot=r1>=r0*1.5&&(ob.get(c)||0)>=4;
+      return `<tr><td>${esc(cn(c))}</td><td class="n">${k}</td><td class="n">${pct(w/k)}</td><td class="n"${hot?' style="color:var(--red);font-weight:700"':''}>${pct(r1)}</td><td class="n">${pct(r0)}</td></tr>`}).join('')+'</tbody></table></div>'}).join(''):'<p class="mute small">이 기간에 5게임 이상 뛴 선수가 없어요.</p>';
+}
+function renderTargets(){
+  const st=seasonStats($('tp').value==='all'),rows=[];
+  for(const [t,ob] of st.oppBan){const n=st.tg.get(t);if(!n)continue;
+    for(const [c,k] of ob){const exp=(st.ban.get(c)||0)/st.n*n,ex=k-exp;if(ex<3)continue;
+      let best=null;for(const [p,o] of st.pp){if(o.team!==t)continue;const v=o.c.get(c)||0;if(v>=2&&(!best||v>best.v))best={p,v,w:o.w.get(c)||0}}
+      if(best)rows.push({t,c,k,n,exp,ex,...best});}}
+  rows.sort((a,b)=>b.ex-a.ex);
+  $('tgT').innerHTML='<thead><tr><th>선수</th><th>팀</th><th>챔피언</th><th class="n">선수 픽 (승률)</th><th class="n">상대 밴</th><th class="n">리그 평균</th><th class="n">초과 밴</th></tr></thead><tbody>'+
+    rows.slice(0,15).map(r=>`<tr><td>${esc(pname(r.p))}</td><td>${esc(tn(r.t))}</td><td>${esc(cn(r.c))}</td><td class="n">${r.v} (${pct(r.w/r.v)})</td><td class="n">${pct(r.k/r.n)}</td><td class="n">${pct(r.exp/r.n)}</td><td class="n">+${Math.round(r.ex)}</td></tr>`).join('')+'</tbody>';
+}
 function renderTeam(){
   const t=+$('tt').value,all=$('tp').value==='all';const f=g=>!g.ext&&(all||g.dt>='2026-01-01')&&g.t.includes(t);
   let n=0;D.games.forEach(g=>{if(f(g))n++});
@@ -251,6 +290,7 @@ function renderTeam(){
   const vs=count(f,(g,m)=>{const s=g.t.indexOf(t);g.a.forEach((c,i)=>{if(ORDER[i][0]!==s&&ORDER[i][1]==='B')inc(m,c)})});
   const fp=count(g=>f(g)&&g.t[0]===t,(g,m)=>inc(m,g.a[6]));const nf=[...fp.values()].reduce((a,b)=>a+b,0);
   $('teamTitle').textContent=`${tn(t)}의 밴픽 성향`;
+  renderPlayers(seasonStats(all),t);
   $('teamCols').innerHTML=`<div class="card"><h3>자주 밴하는 챔피언</h3><p class="small mute" style="margin:0 0 6px">${n}게임 중 밴한 비율</p>${lst(bans,10,'',n)}</div>
   <div class="card"><h3>자주 고르는 챔피언</h3><p class="small mute" style="margin:0 0 6px">${n}게임 중 픽한 비율</p>${lst(picks,10,'g',n)}</div>
   <div class="card"><h3>상대가 이 팀에게 하는 밴</h3><p class="small mute" style="margin:0 0 6px">${n}게임 중 상대가 밴한 비율</p>${lst(vs,10,'r',n)}</div>
