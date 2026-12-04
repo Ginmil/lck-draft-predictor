@@ -1,0 +1,35 @@
+name: Deploy dashboard to GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "model.js", "data/*.json"]
+  workflow_run:
+    workflows: ["Fetch LCK draft data"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble site
+        run: |
+          mkdir -p _site/data
+          cp site/index.html site/ko.js model.js _site/
+          cp data/games.json data/stats.json data/gbm.json data/gbm_test.json _site/data/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -29,3 +29,8 @@ LCK 경기의 밴픽 순서를 바탕으로 다음 밴/픽을 예측합니다.
 - 픽에만 사용합니다. 밴은 2026 평가에서 1순위 적중이 떨어져 기존 방식 유지.
 - 2026 시즌: 다음 픽 Top-5 적중 52% → 56%, Top-10 73% → 76%
 - 자동 수집(GitHub Actions)은 데이터만 갱신하고, 재학습은 `pip install lightgbm numpy` 후 위 두 스크립트를 실행합니다.
+
+## 웹에서 보기 (GitHub Pages)
+
+`.github/workflows/pages.yml`이 `site/`와 데이터를 묶어 GitHub Pages로 배포합니다. 매일 데이터 수집이 끝나면 다시 배포돼요.
+주소: https://ginmil.github.io/lck-draft-predictor/
