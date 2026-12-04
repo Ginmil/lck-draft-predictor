@@ -5,9 +5,9 @@ function run(P,from,to){
   const acc={B:[0,0,0,0,0],P:[0,0,0,0,0]};// n, top1, top3, top5, top10
   D.games.forEach((g,idx)=>{
     if(g.dt>=from&&g.dt<to&&!g.ext){
-      const locked=M.lockedFor(D.games,idx);
+      const locked=M.lockedFor(D.games,idx),prev=M.seriesPrev(D.games,idx);
       for(let i=0;i<20;i++){const c=g.a[i];if(c<0)continue;
-        const pr=M.predict(S,{t:g.t,a:g.a.slice(0,i),locked,patch:g.pt,pl:g.pl});const rk=pr.findIndex(o=>o.c===c);
+        const pr=M.predict(S,{t:g.t,a:g.a.slice(0,i),locked,prev,patch:g.pt,pl:g.pl});const rk=pr.findIndex(o=>o.c===c);
         const k=M.ORDER[i][1];const A=acc[k];A[0]++;if(rk===0)A[1]++;if(rk>=0&&rk<3)A[2]++;if(rk>=0&&rk<5)A[3]++;if(rk>=0&&rk<10)A[4]++;}
     }
     if(g.dt<to)M.update(S,g);

@@ -6,7 +6,9 @@ const PICKIDX=[[6,9,10,17,18],[7,8,11,16,19]];
 // Tuned by random search on 2025 games (scripts/backtest.js), tested on 2026.
 // wExt: LPL/LEC games count 0.2 of an LCK game in the meta counters (best on 2025 validation).
 // wPatch (same-patch frequency) tested and left off: the 9-day half-life already tracks the patch.
-const DEF={half:9,wPh:1.53,wTeam:0.73,wOpp:0.52,wRole:1.47,wSyn:1.6,wCnt:1.66,a:1.16,wPatch:0,patchM:20,wPl:0.43,plHalf:53,plB:0.28,wExt:0.2};
+// wSerT/wSerO: bonus for champions this team / the opponent banned earlier in the same series.
+// wH2H: what this team banned and picked against this specific opponent before.
+const DEF={half:9,wPh:1.53,wTeam:0.9,wOpp:0.52,wRole:1.29,wSyn:1.42,wCnt:2.08,a:1.16,wPatch:0,patchM:20,wPl:0.42,plHalf:53,plB:0.28,wExt:0.2,wSerT:1.06,wSerO:0.25,wH2H:0.17,h2hM:1.95,h2hHalf:137};
 
 function makeModel(nC,nT,P,nP){
   P=Object.assign({},DEF,P||{});
@@ -15,6 +17,7 @@ function makeModel(nC,nT,P,nP){
     tp:[...Array(nT)].map(()=>z(nC)),tb:[...Array(nT)].map(()=>z(nC)),tg:z(nT),
     vs:[...Array(nT)].map(()=>z(nC)), // picks made against team t (what opponents play into them)
     role:[...Array(nC)].map(()=>z(5)),pk:z(nC),pair:z(nC*nC),cnt:z(nC*nC),games:0,
+    hb:new Float64Array(nT*nT*nC),hp:new Float64Array(nT*nT*nC),hg:new Float64Array(nT*nT),hDay:null,
     pp:new Map(),plDay:null,pl:[...Array(nP||0)].map(()=>z(nC)),plg:z(nP||0)};
   return S;
 }
@@ -27,6 +30,8 @@ function decayTo(S,day){
   if(S.day===null||day>S.day)S.day=day;
   if(S.plDay!==null&&day>S.plDay){const f=Math.pow(0.5,(day-S.plDay)/S.P.plHalf);S.pl.forEach(a=>{for(let i=0;i<a.length;i++)a[i]*=f});for(let i=0;i<S.plg.length;i++)S.plg[i]*=f}
   if(S.plDay===null||day>S.plDay)S.plDay=day;
+  if(S.P.wH2H&&S.hDay!==null&&day>S.hDay){const f=Math.pow(0.5,(day-S.hDay)/S.P.h2hHalf);for(const a of [S.hb,S.hp,S.hg])for(let i=0;i<a.length;i++)if(a[i])a[i]*=f}
+  if(S.hDay===null||day>S.hDay)S.hDay=day;
 }
 // game: {t:[a,b], a:[20 ids|-1], roles:[[5 champ ids by role],[..]], day}
 function update(S,g){
@@ -39,7 +44,9 @@ function update(S,g){
     if(g.ext){if(k==='P')S.pk[c]+=ew;return}
     if(k==='B')S.tb[t][c]+=1;else{S.tp[t][c]+=1;S.vs[o][c]+=1;S.pk[c]+=1}});
   for(let p=0;p<4;p++)S.phN[p]+=ew*(p===2?4:6);
-  if(!g.ext)g.t.forEach(t=>S.tg[t]+=1);
+  if(!g.ext){g.t.forEach(t=>S.tg[t]+=1);
+    const nT=S.nT;for(let s=0;s<2;s++){const T=g.t[s],O=g.t[1-s],b=(T*nT+O)*nC;S.hg[T*nT+O]+=1;
+      g.a.forEach((c,i)=>{if(c<0||ORDER[i][0]!==s)return;if(ORDER[i][1]==='B')S.hb[b+c]+=1;else S.hp[b+c]+=1})}}
   if(g.pt){if(!S.pp.has(g.pt))S.pp.set(g.pt,{ph:[0,1,2,3].map(()=>new Float64Array(nC)),n:new Float64Array(4)});const q=S.pp.get(g.pt);
     g.a.forEach((c,i)=>{if(c>=0)q.ph[PHASE(i)][c]+=ew});for(let p=0;p<4;p++)q.n[p]+=ew*(p===2?4:6);}
   if(g.pl)g.pl.forEach((ps,s)=>ps.forEach((p,r)=>{const c=g.roles[s][r];if(p>=0&&c>=0&&S.pl[p]){S.pl[p][c]+=1;S.plg[p]+=1}}));
@@ -63,6 +70,10 @@ function predict(S,st){
   const oMine=open(mine),oOpp=open(opp);
   const tg=Math.max(S.tg[T],1e-9),og=Math.max(S.tg[O],1e-9);
   const q=st.patch?S.pp.get(st.patch):null;
+  // earlier games of the same series: which champions each of these two teams banned there
+  const serT=new Set(),serO=new Set();
+  if(st.prev)for(const h of st.prev){h.a.forEach((c,j)=>{if(c<0||ORDER[j][1]!=='B')return;const who=h.t[ORDER[j][0]];if(who===T)serT.add(c);else if(who===O)serO.add(c)})}
+  const hgo=S.hg[T*S.nT+O],hbase=(T*S.nT+O)*nC;
   const poolOf=st.pl?((c,s,openR)=>{const r=rp(c);let v=0,w=0;for(let x=0;x<5;x++){const p=st.pl[s][x];const wt=r[x]*(openR[x]+0.05);w+=wt;
       v+=wt*(p>=0&&S.pl[p]?(S.pl[p][c]+P.plB)/(S.plg[p]+P.plB*20):1/20)}return v/w*20}):null;
   const out=[];let tot=0;
@@ -75,6 +86,7 @@ function predict(S,st){
     if(k==='P'){
       ls+=P.wTeam*Math.log((S.tp[T][c]+P.a)/(tg+P.a*5));
       ls+=P.wOpp*Math.log((S.vs[O][c]+P.a)/(og+P.a*5)); // what works into this opponent
+      if(P.wH2H){const tr=(S.tp[T][c]+P.a)/(tg+P.a*5);ls+=P.wH2H*Math.log((S.hp[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
       const r=rp(c);let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oMine[x];ls+=P.wRole*Math.log(fit+0.02);
       let syn=0;for(const m of mine)syn+=Math.log((S.pair[c*nC+m]+P.a)/((S.pk[c]+1)*(S.pk[m]+1)/(S.games+1)*0.8+P.a));
       ls+=P.wSyn*(mine.length?syn/mine.length:0);
@@ -83,6 +95,8 @@ function predict(S,st){
     }else{
       ls+=P.wTeam*Math.log((S.tb[T][c]+P.a)/(tg+P.a*5));
       ls+=P.wOpp*Math.log((S.tp[O][c]+P.a)/(og+P.a*5)); // ban the opponent's comfort picks
+      if(serT.has(c))ls+=P.wSerT;if(serO.has(c))ls+=P.wSerO;
+      if(P.wH2H){const tr=(S.tb[T][c]+P.a)/(tg+P.a*5);ls+=P.wH2H*Math.log((S.hb[hbase+c]+P.h2hM*tr)/(hgo+P.h2hM)/tr)}
       if(ph===2){const r=rp(c);let fit=0;for(let x=0;x<5;x++)fit+=r[x]*oOpp[x];ls+=P.wRole*Math.log(fit+0.02);}
     }
     out.push({c,s:ls});
@@ -93,10 +107,11 @@ function predict(S,st){
   return out.sort((x,y)=>y.p-x.p);
 }
 // Fearless: champions picked in earlier games of the same series
+function seriesPrev(games,idx){const g=games[idx],out=[];for(let j=idx-1;j>=0&&j>=idx-12;j--){const h=games[j];if(h.m===g.m&&!h.ext)out.push(h)}return out}
 function lockedFor(games,idx){
   const g=games[idx],L=new Set();if(!g.fearless)return L;
   for(let j=idx-1;j>=0&&j>=idx-6;j--){const h=games[j];if(h.m!==g.m)continue;
     h.a.forEach((c,i)=>{if(c>=0&&ORDER[i][1]==='P')L.add(c)})}
   return L;
 }
-if(typeof module!=='undefined')module.exports={ORDER,PHASE,PICKIDX,DEF,makeModel,update,predict,lockedFor};
+if(typeof module!=='undefined')module.exports={ORDER,PHASE,PICKIDX,DEF,makeModel,update,predict,lockedFor,seriesPrev};
